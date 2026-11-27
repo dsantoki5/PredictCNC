@@ -2,3 +2,6 @@
 .env.local
 *.pyc
 __pycache__/
+predictcnc.db
+*.db-wal
+*.db-shm

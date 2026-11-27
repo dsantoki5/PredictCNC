@@ -4,6 +4,7 @@ Handles TLS / STARTTLS authentication on port 587 with strict zero-leak security
 """
 import os
 import smtplib
+import socket
 import logging
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
@@ -18,11 +19,14 @@ logger = logging.getLogger("predictcnc.email")
 class EmailService:
     @staticmethod
     def get_smtp_config():
-        host = os.getenv("SMTP_HOST", "smtp.gmail.com")
-        port = int(os.getenv("SMTP_PORT", 587))
-        user = os.getenv("SMTP_USER", "").strip()
-        password = os.getenv("SMTP_PASSWORD", "").strip()
-        from_email = os.getenv("SMTP_FROM", "").strip() or user
+        host = os.getenv("SMTP_HOST", "smtp.gmail.com").strip().strip('"').strip("'")
+        try:
+            port = int(os.getenv("SMTP_PORT", 587))
+        except (ValueError, TypeError):
+            port = 587
+        user = os.getenv("SMTP_USER", "").strip().strip('"').strip("'")
+        password = os.getenv("SMTP_PASSWORD", "").strip().strip('"').strip("'").replace(" ", "")
+        from_email = os.getenv("SMTP_FROM", "").strip().strip('"').strip("'") or user
         return {
             "host": host,
             "port": port,
@@ -95,6 +99,16 @@ class EmailService:
             logger.info(f"Successfully dispatched alert email to {to_email} (Subject: {subject[:40]}...)")
             return True, None
 
+        except socket.gaierror:
+            err_msg = f"Network / DNS Error: Unable to resolve SMTP host '{cfg['host']}'. Please check your internet connection."
+            logger.error(f"Email DNS error: {err_msg}")
+            return False, err_msg
+
+        except (socket.timeout, TimeoutError):
+            err_msg = f"Network Timeout: Unable to connect to SMTP host '{cfg['host']}:{cfg['port']}'."
+            logger.error(f"Email timeout error: {err_msg}")
+            return False, err_msg
+
         except smtplib.SMTPAuthenticationError:
             err_msg = "SMTP Authentication Failed: Please check your Gmail address and 16-character App Password."
             logger.error(f"Email delivery error to {to_email}: {err_msg}")
@@ -122,3 +136,4 @@ class EmailService:
                     server.quit()
                 except Exception:
                     pass
+

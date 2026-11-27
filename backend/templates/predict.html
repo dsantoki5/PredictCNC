@@ -82,7 +82,12 @@
         </div>
 
         <div class="card-body p-4">
-          <form id="predictionForm" onsubmit="handlePrediction(event)">
+          <form id="predictionForm" onsubmit="handlePrediction(event)" novalidate>
+
+            <!-- Inline Validation Alert Banner -->
+            <div id="predictValidationAlert" class="d-none p-2.5 px-3 mb-3 rounded-3 font-mono text-xs align-items-center gap-2"
+              style="background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(248, 113, 113, 0.55); color: #fecaca; font-size: 0.75rem;">
+            </div>
 
             <!-- 1. Machine ID / Name Selector -->
             <div class="mb-3.5">
@@ -124,69 +129,85 @@
 
             <!-- 2. Spindle Speed [RPM] -->
             <div class="mb-3.5">
-              <label class="form-label font-mono text-secondary text-uppercase fw-bold mb-1.5" style="font-size: 0.72rem; letter-spacing: 0.05em;">
-                Spindle Speed (RPM) *
-              </label>
+              <div class="d-flex align-items-center justify-content-between mb-1.5">
+                <label class="form-label font-mono text-secondary text-uppercase fw-bold mb-0" style="font-size: 0.72rem; letter-spacing: 0.05em;">
+                  Spindle Speed (RPM) *
+                </label>
+                <span class="font-mono text-info" style="font-size: 0.7rem;">Limit: 1200 - 2800 RPM</span>
+              </div>
               <div class="telemetry-input-wrap">
                 <div class="telemetry-input-icon">
                   <i class="fa-solid fa-gauge-high" style="color: #fbbf24;"></i>
                 </div>
-                <input type="number" id="num_rotational_speed" class="telemetry-input-field" step="1" placeholder="e.g. 1450" required>
+                <input type="number" id="num_rotational_speed" class="telemetry-input-field" min="1" max="5000" step="1" placeholder="e.g. 1450" required>
                 <div class="telemetry-input-unit">RPM</div>
               </div>
             </div>
 
-            <!-- 3. Process Temperature [K] / Air Temperature [K] (Thermal Gradient) -->
+            <!-- 3. Process Temperature [K] -->
             <div class="mb-3.5">
-              <label class="form-label font-mono text-secondary text-uppercase fw-bold mb-1.5" style="font-size: 0.72rem; letter-spacing: 0.05em;">
-                Process Temperature (K) *
-              </label>
+              <div class="d-flex align-items-center justify-content-between mb-1.5">
+                <label class="form-label font-mono text-secondary text-uppercase fw-bold mb-0" style="font-size: 0.72rem; letter-spacing: 0.05em;">
+                  Process Temperature (K) *
+                </label>
+                <span class="font-mono text-info" style="font-size: 0.7rem;">Limit: ΔT 6.0 - 11.5 K</span>
+              </div>
               <div class="telemetry-input-wrap">
                 <div class="telemetry-input-icon">
                   <i class="fa-solid fa-temperature-arrow-up" style="color: #f87171;"></i>
                 </div>
-                <input type="number" id="num_process_temp" class="telemetry-input-field" step="0.01" placeholder="e.g. 308.65" required>
+                <input type="number" id="num_process_temp" class="telemetry-input-field" min="250" max="370" step="0.01" placeholder="e.g. 308.65" required>
                 <div class="telemetry-input-unit">K</div>
               </div>
             </div>
 
+            <!-- 4. Air Temperature [K] -->
             <div class="mb-3.5">
-              <label class="form-label font-mono text-secondary text-uppercase fw-bold mb-1.5" style="font-size: 0.72rem; letter-spacing: 0.05em;">
-                Air Temperature (K) *
-              </label>
+              <div class="d-flex align-items-center justify-content-between mb-1.5">
+                <label class="form-label font-mono text-secondary text-uppercase fw-bold mb-0" style="font-size: 0.72rem; letter-spacing: 0.05em;">
+                  Air Temperature (K) *
+                </label>
+                <span class="font-mono text-info" style="font-size: 0.7rem;">Limit: 250 - 350 K</span>
+              </div>
               <div class="telemetry-input-wrap">
                 <div class="telemetry-input-icon">
                   <i class="fa-solid fa-temperature-half" style="color: #38bdf8;"></i>
                 </div>
-                <input type="number" id="num_air_temp" class="telemetry-input-field" step="0.01" placeholder="e.g. 298.15" required>
+                <input type="number" id="num_air_temp" class="telemetry-input-field" min="250" max="350" step="0.01" placeholder="e.g. 298.15" required>
                 <div class="telemetry-input-unit">K</div>
               </div>
             </div>
 
-            <!-- 4. Torque Load [Nm] -->
+            <!-- 5. Torque Load [Nm] -->
             <div class="mb-3.5">
-              <label class="form-label font-mono text-secondary text-uppercase fw-bold mb-1.5" style="font-size: 0.72rem; letter-spacing: 0.05em;">
-                Torque Load (Nm) *
-              </label>
+              <div class="d-flex align-items-center justify-content-between mb-1.5">
+                <label class="form-label font-mono text-secondary text-uppercase fw-bold mb-0" style="font-size: 0.72rem; letter-spacing: 0.05em;">
+                  Torque Load (Nm) *
+                </label>
+                <span class="font-mono text-info" style="font-size: 0.7rem;">Limit: 10.0 - 60.0 Nm</span>
+              </div>
               <div class="telemetry-input-wrap">
                 <div class="telemetry-input-icon">
                   <i class="fa-solid fa-circle-notch" style="color: #34d399;"></i>
                 </div>
-                <input type="number" id="num_torque" class="telemetry-input-field" step="0.1" placeholder="e.g. 45.0" required>
+                <input type="number" id="num_torque" class="telemetry-input-field" min="0" max="200" step="0.1" placeholder="e.g. 45.0" required>
                 <div class="telemetry-input-unit">Nm</div>
               </div>
             </div>
 
-            <!-- 5. Tool Wear [min] -->
+            <!-- 6. Tool Wear [min] -->
             <div class="mb-4">
-              <label class="form-label font-mono text-secondary text-uppercase fw-bold mb-1.5" style="font-size: 0.72rem; letter-spacing: 0.05em;">
-                Tool Wear (min) *
-              </label>
+              <div class="d-flex align-items-center justify-content-between mb-1.5">
+                <label class="form-label font-mono text-secondary text-uppercase fw-bold mb-0" style="font-size: 0.72rem; letter-spacing: 0.05em;">
+                  Tool Wear (min) *
+                </label>
+                <span class="font-mono text-info" style="font-size: 0.7rem;">Limit: &lt; 150.0 min</span>
+              </div>
               <div class="telemetry-input-wrap">
                 <div class="telemetry-input-icon">
                   <i class="fa-solid fa-wrench" style="color: #c084fc;"></i>
                 </div>
-                <input type="number" id="num_tool_wear" class="telemetry-input-field" step="1" placeholder="e.g. 80" required>
+                <input type="number" id="num_tool_wear" class="telemetry-input-field" min="0" max="600" step="1" placeholder="e.g. 80" required>
                 <div class="telemetry-input-unit">min</div>
               </div>
             </div>
@@ -498,11 +519,45 @@
     }
   }
 
+  const TELEMETRY_LIMITS = {
+    num_rotational_speed: { label: 'Spindle Speed', unit: 'RPM', min: 1, max: 5000, exclusiveMin: 0 },
+    num_process_temp: { label: 'Process Temperature', unit: 'K', min: 250.0, max: 370.0 },
+    num_air_temp: { label: 'Air Temperature', unit: 'K', min: 250.0, max: 350.0 },
+    num_torque: { label: 'Torque Load', unit: 'Nm', min: 0.0, max: 200.0 },
+    num_tool_wear: { label: 'Tool Wear', unit: 'min', min: 0.0, max: 600.0 }
+  };
+
+  function showPredictValidationError(msg) {
+    const box = document.getElementById('predictValidationAlert');
+    if (!box) { alert(msg); return; }
+    box.classList.remove('d-none');
+    box.classList.add('d-flex');
+    box.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-danger fs-6 flex-shrink-0"></i><span>${msg}</span>`;
+  }
+
+  function clearPredictValidationError() {
+    const box = document.getElementById('predictValidationAlert');
+    if (box) {
+      box.classList.add('d-none');
+      box.classList.remove('d-flex');
+      box.innerHTML = '';
+    }
+  }
+
+  function isWithinAcceptedLimit(fieldId) {
+    const cfg = TELEMETRY_LIMITS[fieldId];
+    const input = document.getElementById(fieldId);
+    if (!cfg || !input) return true;
+    const val = parseFloat(input.value);
+    const violatesMin = cfg.exclusiveMin !== undefined ? (val <= cfg.exclusiveMin) : (val < cfg.min);
+    return !(isNaN(val) || violatesMin || val > cfg.max);
+  }
+
   async function loadLatestMachineTelemetry() {
     const machineSelect = document.getElementById('machineSelect');
     const machineId = machineSelect ? parseInt(machineSelect.value) : NaN;
     if (!machineId || isNaN(machineId)) {
-      alert('Please select a CNC machine first.');
+      showPredictValidationError('Please select a CNC machine first.');
       return;
     }
 
@@ -522,6 +577,7 @@
         document.getElementById('num_rotational_speed').value = Math.round(parseFloat(latest.rotational_speed));
         document.getElementById('num_torque').value = parseFloat(latest.torque).toFixed(1);
         document.getElementById('num_tool_wear').value = Math.round(parseFloat(latest.tool_wear));
+        clearPredictValidationError();
 
         const banner = document.getElementById('machineInfoBanner');
         if (banner) {
@@ -567,15 +623,18 @@
       document.getElementById('num_torque').value = 75.0;
       document.getElementById('num_tool_wear').value = 240;
     }
+    clearPredictValidationError();
   }
 
 
   async function handlePrediction(e) {
     e.preventDefault();
+    clearPredictValidationError();
+
     const machineSelect = document.getElementById('machineSelect');
     const machineId = machineSelect ? parseInt(machineSelect.value) : NaN;
     if (!machineId || isNaN(machineId)) {
-      alert('No CNC machine selected. Please register a machine in your fleet first.');
+      showPredictValidationError('No CNC machine selected. Please register a machine in your fleet first.');
       return;
     }
 
@@ -586,8 +645,17 @@
     const toolWear = parseFloat(document.getElementById('num_tool_wear').value);
 
     if (isNaN(airTemp) || isNaN(procTemp) || isNaN(rpm) || isNaN(torque) || isNaN(toolWear)) {
-      alert('Please fill in all 5 telemetry parameters or choose a preset (Normal, Warning, Critical) to execute failure prediction.');
+      showPredictValidationError('Please fill in all 5 telemetry parameters or choose a preset (Normal, Warning, Critical).');
       return;
+    }
+
+    for (const fieldId of Object.keys(TELEMETRY_LIMITS)) {
+      if (!isWithinAcceptedLimit(fieldId)) {
+        const cfg = TELEMETRY_LIMITS[fieldId];
+        showPredictValidationError(`${cfg.label} must be within ${cfg.min} – ${cfg.max} ${cfg.unit}.`);
+        document.getElementById(fieldId).focus();
+        return;
+      }
     }
 
     const btn = document.getElementById('submitBtn');
@@ -612,13 +680,13 @@
       const data = await response.json();
 
       if (!response.ok) {
-        alert(data.detail || 'Prediction failed.');
+        showPredictValidationError(data.detail || 'Prediction failed.');
         return;
       }
 
       displayPredictionResult(data, payload);
     } catch (err) {
-      alert('Prediction error: ' + err.message);
+      showPredictValidationError('Prediction error: ' + err.message);
     } finally {
       btn.disabled = false;
       btn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> <span class="fs-6">Predict Machine Condition</span> <i class="fa-solid fa-arrow-right ms-1"></i>';

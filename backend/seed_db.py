@@ -1,10 +1,27 @@
 """
-PredictCNC Database Seeder — Populates initial users, machines, predictions, and tickets into PostgreSQL.
+PredictCNC Database Seeder — Populates initial users, machines, predictions, and tickets
+into the active database engine (PostgreSQL or SQLite fallback).
 """
 import os
 import json
-from datetime import datetime
-from db import init_db, query_all, execute_insert
+from db import init_db, query_all, execute_insert, get_active_db_info, get_db_connection
+
+
+def _sync_postgres_sequences():
+    """Resets PostgreSQL SERIAL sequences after explicit-ID seed inserts."""
+    info = get_active_db_info()
+    if info.get("driver") != "PostgreSQL":
+        return
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            for table in ("users", "machines", "predictions", "maintenance"):
+                cur.execute(
+                    f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), COALESCE((SELECT MAX(id) FROM {table}), 1), true);"
+                )
+    finally:
+        conn.close()
+
 
 def seed_database():
     print("--- Initializing PredictCNC Database Schema ---")
@@ -24,32 +41,50 @@ def seed_database():
     maintenance = data.get("maintenance", [])
 
     # 1. Users
-    existing_users = {u["id"] for u in query_all("SELECT id FROM users")}
+    user_rows = query_all("SELECT id, username FROM users")
+    existing_users = {u["id"] for u in user_rows}
+    existing_usernames = {u["username"] for u in user_rows}
     users_added = 0
     for u in users:
         if u["id"] not in existing_users:
+            uname = u["username"]
+            if uname in existing_usernames:
+                uname = f"{uname}_{u['id']}"
             execute_insert(
                 "INSERT INTO users (id, company_name, admin_name, email, username, password, role, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-                (u["id"], u["company_name"], u["admin_name"], u["email"], u["username"], u["password"], u.get("role", "Administrator"), u.get("created_at"))
+                (u["id"], u["company_name"], u["admin_name"], u["email"], uname, u["password"], u.get("role", "Administrator"), u.get("created_at"))
             )
+            existing_users.add(u["id"])
+            existing_usernames.add(uname)
             users_added += 1
 
+    default_owner_id = 1 if 1 in existing_users else (min(existing_users) if existing_users else None)
+
     # 2. Machines
-    existing_machines = {m["id"] for m in query_all("SELECT id FROM machines")}
+    machine_rows = query_all("SELECT id, user_id, machine_code FROM machines")
+    existing_machines = {m["id"] for m in machine_rows}
+    existing_user_codes = {(m["user_id"], m["machine_code"]) for m in machine_rows}
     machines_added = 0
     for m in machines:
         if m["id"] not in existing_machines:
+            owner_id = m.get("user_id")
+            if owner_id not in existing_users:
+                owner_id = default_owner_id
+            if (owner_id, m["machine_code"]) in existing_user_codes:
+                continue
             execute_insert(
                 "INSERT INTO machines (id, user_id, machine_code, machine_name, department, manufacturer, installation_date, status, supervisor_name, supervisor_email, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                (m["id"], m.get("user_id"), m["machine_code"], m["machine_name"], m.get("department"), m.get("manufacturer"), m.get("installation_date"), m.get("status", "Healthy"), m.get("supervisor_name", "Divya Santoki"), m.get("supervisor_email", "forldrpml456@gmail.com"), m.get("created_at"))
+                (m["id"], owner_id, m["machine_code"], m["machine_name"], m.get("department"), m.get("manufacturer"), m.get("installation_date"), m.get("status", "Healthy"), m.get("supervisor_name", "Divya Santoki"), m.get("supervisor_email", "forldrpml456@gmail.com"), m.get("created_at"))
             )
+            existing_machines.add(m["id"])
+            existing_user_codes.add((owner_id, m["machine_code"]))
             machines_added += 1
 
     # 3. Predictions
     existing_preds = {p["id"] for p in query_all("SELECT id FROM predictions")}
     preds_added = 0
     for p in predictions:
-        if p["id"] not in existing_preds:
+        if p["id"] not in existing_preds and p["machine_id"] in existing_machines:
             execute_insert(
                 """INSERT INTO predictions (
                     id, machine_id, air_temperature, process_temperature, rotational_speed, torque, tool_wear,
@@ -65,20 +100,28 @@ def seed_database():
                     p.get("confidence"), p.get("predicted_at")
                 )
             )
+            existing_preds.add(p["id"])
             preds_added += 1
 
     # 4. Maintenance Tickets
     existing_maint = {mt["id"] for mt in query_all("SELECT id FROM maintenance")}
     maint_added = 0
     for mt in maintenance:
-        if mt["id"] not in existing_maint:
+        if mt["id"] not in existing_maint and mt["machine_id"] in existing_machines:
+            pred_id = mt.get("prediction_id")
+            if pred_id not in existing_preds:
+                pred_id = None
             execute_insert(
                 "INSERT INTO maintenance (id, machine_id, prediction_id, priority, status, remarks, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s)",
-                (mt["id"], mt["machine_id"], mt.get("prediction_id"), mt.get("priority", "Medium"), mt.get("status", "Pending"), mt.get("remarks"), mt.get("created_at"))
+                (mt["id"], mt["machine_id"], pred_id, mt.get("priority", "Medium"), mt.get("status", "Pending"), mt.get("remarks"), mt.get("created_at"))
             )
+            existing_maint.add(mt["id"])
             maint_added += 1
 
-    print(f"Database Seed Complete: +{users_added} Users, +{machines_added} Machines, +{preds_added} Predictions, +{maint_added} Maintenance Tickets.")
+    _sync_postgres_sequences()
+    info = get_active_db_info()
+    print(f"Database Seed Complete ({info['driver']}): +{users_added} Users, +{machines_added} Machines, +{preds_added} Predictions, +{maint_added} Maintenance Tickets.")
+
 
 if __name__ == "__main__":
     seed_database()
