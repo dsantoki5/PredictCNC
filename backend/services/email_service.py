@@ -16,6 +16,55 @@ load_dotenv(os.path.join(backend_dir, ".env"))
 
 logger = logging.getLogger("predictcnc.email")
 
+
+def _connect_ipv4_first(host: str, port: int, timeout: float) -> socket.socket:
+    """Connects preferring IPv4 (AF_INET) first to avoid Windows IPv6 stall timeouts."""
+    addrs = []
+    try:
+        addrs.extend(socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM))
+    except socket.gaierror:
+        pass
+    try:
+        addrs.extend(socket.getaddrinfo(host, port, socket.AF_INET6, socket.SOCK_STREAM))
+    except socket.gaierror:
+        pass
+
+    if not addrs:
+        raise socket.gaierror(f"Could not resolve SMTP host '{host}:{port}'")
+
+    last_err = None
+    for af, socktype, proto, _, sa in addrs:
+        sock = None
+        try:
+            sock = socket.socket(af, socktype, proto)
+            sock.settimeout(timeout)
+            sock.connect(sa)
+            return sock
+        except OSError as exc:
+            last_err = exc
+            if sock is not None:
+                try:
+                    sock.close()
+                except Exception:
+                    pass
+
+    if last_err is not None:
+        raise last_err
+    raise OSError(f"Unable to connect to {host}:{port}")
+
+
+class _IPv4FirstSMTP(smtplib.SMTP):
+    """SMTP client that avoids IPv6 connect stalls on Windows networks."""
+    def _get_socket(self, host, port, timeout):
+        return _connect_ipv4_first(host, port, timeout)
+
+
+class _IPv4FirstSMTPSSL(smtplib.SMTP_SSL):
+    """SMTP_SSL client that avoids IPv6 connect stalls while verifying TLS hostname."""
+    def _get_socket(self, host, port, timeout):
+        sock = _connect_ipv4_first(host, port, timeout)
+        return self.context.wrap_socket(sock, server_hostname=host)
+
 class EmailService:
     @staticmethod
     def get_smtp_config():
@@ -81,12 +130,12 @@ class EmailService:
 
         server: Optional[smtplib.SMTP] = None
         try:
-            timeout = 12
+            timeout = 8
             if cfg["port"] == 465:
-                server = smtplib.SMTP_SSL(cfg["host"], cfg["port"], timeout=timeout)
+                server = _IPv4FirstSMTPSSL(cfg["host"], cfg["port"], timeout=timeout)
                 server.ehlo()
             else:
-                server = smtplib.SMTP(cfg["host"], cfg["port"], timeout=timeout)
+                server = _IPv4FirstSMTP(cfg["host"], cfg["port"], timeout=timeout)
                 server.ehlo()
                 server.starttls()
                 server.ehlo()

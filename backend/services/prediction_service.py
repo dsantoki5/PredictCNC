@@ -18,7 +18,8 @@ class PredictionService:
         rotational_speed: float,
         torque: float,
         tool_wear: float,
-        user_id: Optional[int] = None
+        user_id: Optional[int] = None,
+        async_email: bool = False
     ) -> Dict[str, Any]:
         """
         Executes end-to-end machine health prediction workflow.
@@ -148,7 +149,8 @@ class PredictionService:
             machine=machine,
             prediction_result=result_with_conf,
             sensor_data=sensor_data,
-            user_id=user_id
+            user_id=user_id,
+            async_email=async_email
         )
 
         return {

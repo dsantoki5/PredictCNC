@@ -19,6 +19,7 @@ load_dotenv(os.path.join(backend_dir, ".env"))
 from db import init_db, seed_default_data, query_all, query_one, execute_insert, get_active_db_info
 from services.auth_service import AuthService
 from services.machine_service import MachineService
+from services.ml_service import MLService
 from services.prediction_service import PredictionService
 from services.maintenance_service import MaintenanceService
 from services.reports_service import ReportsService
@@ -34,9 +35,13 @@ app.secret_key = os.getenv("SECRET_KEY", "predictcnc-academic-session-key-2026")
 # Authoritative Administrative Roles allowed to modify machinery assets and telemetry archives
 ADMIN_ROLES = ("Administrator", "Plant Manager", "Supervisor")
 
-# Initialize database schema and seeds
+# Initialize database schema, seeds, and pre-warm LightGBM model for instant inference
 with app.app_context():
     seed_default_data()
+    try:
+        MLService.get_predictor()
+    except Exception as e:
+        app.logger.warning(f"ML model pre-warm notice: {e}")
 
 # ---------------------------------------------------------------------
 # Authentication & Role-Based Access Control (RBAC) Decorators
@@ -449,7 +454,8 @@ def api_predict():
             rotational_speed=rpm,
             torque=torque,
             tool_wear=tool_wear,
-            user_id=user_id
+            user_id=user_id,
+            async_email=not app.testing
         )
         return jsonify(result), 200
     except ValueError as ve:
@@ -581,6 +587,23 @@ def api_notifications():
             ORDER BY n.sent_at DESC LIMIT 50
         """)
     return jsonify(logs)
+
+
+@app.route("/api/notifications/<int:log_id>")
+@login_required
+def api_notification_status(log_id):
+    """Returns delivery status for a specific tenant-owned notification log entry."""
+    user_id = session.get("user_id")
+    row = query_one(
+        """SELECT n.id, n.alert_type, n.recipient_email, n.delivery_status, n.error_message
+        FROM notification_logs n
+        JOIN machines m ON n.machine_id = m.id
+        WHERE n.id = %s AND m.user_id = %s""",
+        (log_id, user_id)
+    )
+    if not row:
+        return jsonify({"detail": "Notification log not found"}), 404
+    return jsonify(row)
 
 # ---------------------------------------------------------------------
 # Application Runner

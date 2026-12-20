@@ -4,11 +4,12 @@ duplicate suppression cooldown, and PostgreSQL notification logging.
 """
 import os
 import logging
+import threading
 from datetime import datetime, timezone, timedelta
 from typing import Optional, Dict, Any
 from dotenv import load_dotenv
 
-from db import query_one, execute_insert
+from db import query_one, execute_insert, execute_update
 from services.email_service import EmailService
 from services.email_templates import build_warning_email, build_critical_email
 
@@ -56,7 +57,8 @@ class NotificationService:
         machine: Dict[str, Any],
         prediction_result: Dict[str, Any],
         sensor_data: Dict[str, Any],
-        user_id: Optional[int] = None
+        user_id: Optional[int] = None,
+        async_email: bool = False
     ) -> Dict[str, Any]:
         """
         Evaluates prediction result and dispatches Warning or Critical alerts.
@@ -173,7 +175,46 @@ class NotificationService:
                     timestamp=now_str
                 )
 
-            # Dispatch via EmailService
+            if async_email:
+                log_id = execute_insert(
+                    "INSERT INTO notification_logs (machine_id, recipient_email, alert_type, health_status, prediction, delivery_status, error_message, sent_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                    (machine_id, recipient_email, alert_type, health_status, prediction_result.get("prediction"), "QUEUED", None, datetime.now())
+                )
+
+                def _deliver_in_background():
+                    try:
+                        ok, err = EmailService.send_email(
+                            to_email=recipient_email,
+                            subject=subject,
+                            html_content=html_body,
+                            text_content=text_body
+                        )
+                        status_val = "SENT" if ok else "FAILED"
+                        execute_update(
+                            "UPDATE notification_logs SET delivery_status = %s, error_message = %s, sent_at = %s WHERE id = %s",
+                            (status_val, err, datetime.now(), log_id)
+                        )
+                    except Exception as bg_ex:
+                        logger.error(f"Background email delivery error: {bg_ex}")
+                        try:
+                            execute_update(
+                                "UPDATE notification_logs SET delivery_status = %s, error_message = %s, sent_at = %s WHERE id = %s",
+                                ("FAILED", str(bg_ex), datetime.now(), log_id)
+                            )
+                        except Exception:
+                            pass
+
+                threading.Thread(target=_deliver_in_background, daemon=True).start()
+                return {
+                    "attempted": True,
+                    "status": "queued",
+                    "log_id": log_id,
+                    "alert_type": alert_type,
+                    "recipient": recipient_email,
+                    "message": f"Dispatching {alert_type} alert email to {recipient_email}..."
+                }
+
+            # Dispatch synchronously via EmailService
             success, err_msg = EmailService.send_email(
                 to_email=recipient_email,
                 subject=subject,

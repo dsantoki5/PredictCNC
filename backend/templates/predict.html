@@ -769,41 +769,15 @@
       probBar.style.boxShadow = '0 0 12px #10b981';
     }
 
-    // Gmail SMTP Banner
+    // Gmail SMTP Banner (supports instant render + background delivery polling)
+    if (activeNotifPollTimer) {
+      clearTimeout(activeNotifPollTimer);
+      activeNotifPollTimer = null;
+    }
     const notif = data.notification || {};
-    const nBanner = document.getElementById('emailNotificationBanner');
-    const nIcon = document.getElementById('emailBannerIcon');
-    const nTitle = document.getElementById('emailBannerTitle');
-    const nMsg = document.getElementById('emailBannerMsg');
-
-    if (notif.status === 'sent') {
-      nBanner.style.background = 'linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(15, 23, 42, 0.95) 100%)';
-      nBanner.style.borderColor = 'rgba(16, 185, 129, 0.5)';
-      nIcon.className = 'fa-solid fa-envelope-circle-check';
-      nIcon.style.color = '#34d399';
-      nTitle.innerText = `Automated ${notif.alert_type} Alert Email Dispatched`;
-      nMsg.innerText = `Successfully delivered via Gmail SMTP to supervisor (${notif.recipient}) with full diagnostics.`;
-    } else if (notif.status === 'duplicate_suppressed') {
-      nBanner.style.background = 'linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(15, 23, 42, 0.95) 100%)';
-      nBanner.style.borderColor = 'rgba(245, 158, 11, 0.5)';
-      nIcon.className = 'fa-solid fa-clock-rotate-left';
-      nIcon.style.color = '#fbbf24';
-      nTitle.innerText = 'Alert Notification Cooldown Active';
-      nMsg.innerText = notif.message || 'Duplicate alert email suppressed within cooldown window to prevent inbox flooding.';
-    } else if (notif.status === 'skipped_healthy') {
-      nBanner.style.background = 'linear-gradient(135deg, rgba(56, 189, 248, 0.12) 0%, rgba(15, 23, 42, 0.95) 100%)';
-      nBanner.style.borderColor = 'rgba(56, 189, 248, 0.35)';
-      nIcon.className = 'fa-solid fa-shield-halved';
-      nIcon.style.color = '#38bdf8';
-      nTitle.innerText = 'Nominal Operation — No Alert Necessary';
-      nMsg.innerText = 'System operating safely within bounds; alert dispatcher idling.';
-    } else {
-      nBanner.style.background = 'linear-gradient(135deg, rgba(239, 68, 68, 0.15) 0%, rgba(15, 23, 42, 0.95) 100%)';
-      nBanner.style.borderColor = 'rgba(239, 68, 68, 0.5)';
-      nIcon.className = 'fa-solid fa-circle-exclamation';
-      nIcon.style.color = '#f87171';
-      nTitle.innerText = 'Email Dispatch Notice';
-      nMsg.innerText = notif.message || 'Alert email could not be dispatched (verify Gmail SMTP settings in .env).';
+    renderEmailBanner(notif);
+    if (notif.status === 'queued' && notif.log_id) {
+      pollNotificationStatus(notif.log_id, notif.alert_type, notif.recipient);
     }
 
     // Boundary RCA Table
@@ -902,6 +876,102 @@
         </li>
       `);
     });
+  }
+
+  let activeNotifPollTimer = null;
+
+  function renderEmailBanner(notif) {
+    const nBanner = document.getElementById('emailNotificationBanner');
+    const nIcon = document.getElementById('emailBannerIcon');
+    const nTitle = document.getElementById('emailBannerTitle');
+    const nMsg = document.getElementById('emailBannerMsg');
+    if (!nBanner || !nIcon || !nTitle || !nMsg) return;
+
+    if (notif.status === 'sent') {
+      nBanner.style.background = 'linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(15, 23, 42, 0.95) 100%)';
+      nBanner.style.borderColor = 'rgba(16, 185, 129, 0.5)';
+      nIcon.className = 'fa-solid fa-envelope-circle-check';
+      nIcon.style.color = '#34d399';
+      nTitle.innerText = `Automated ${notif.alert_type} Alert Email Dispatched`;
+      nMsg.innerText = `Successfully delivered via Gmail SMTP to supervisor (${notif.recipient}) with full diagnostics.`;
+    } else if (notif.status === 'queued') {
+      nBanner.style.background = 'linear-gradient(135deg, rgba(56, 189, 248, 0.14) 0%, rgba(15, 23, 42, 0.95) 100%)';
+      nBanner.style.borderColor = 'rgba(56, 189, 248, 0.45)';
+      nIcon.className = 'fa-solid fa-spinner fa-spin';
+      nIcon.style.color = '#38bdf8';
+      nTitle.innerText = `Sending ${notif.alert_type} Alert Email...`;
+      nMsg.innerText = `Prediction saved. Dispatching Gmail SMTP alert to ${notif.recipient} in background.`;
+    } else if (notif.status === 'duplicate_suppressed') {
+      nBanner.style.background = 'linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(15, 23, 42, 0.95) 100%)';
+      nBanner.style.borderColor = 'rgba(245, 158, 11, 0.5)';
+      nIcon.className = 'fa-solid fa-clock-rotate-left';
+      nIcon.style.color = '#fbbf24';
+      nTitle.innerText = 'Alert Notification Cooldown Active';
+      nMsg.innerText = notif.message || 'Duplicate alert email suppressed within cooldown window to prevent inbox flooding.';
+    } else if (notif.status === 'skipped_healthy') {
+      nBanner.style.background = 'linear-gradient(135deg, rgba(56, 189, 248, 0.12) 0%, rgba(15, 23, 42, 0.95) 100%)';
+      nBanner.style.borderColor = 'rgba(56, 189, 248, 0.35)';
+      nIcon.className = 'fa-solid fa-shield-halved';
+      nIcon.style.color = '#38bdf8';
+      nTitle.innerText = 'Nominal Operation — No Alert Necessary';
+      nMsg.innerText = 'System operating safely within bounds; alert dispatcher idling.';
+    } else {
+      nBanner.style.background = 'linear-gradient(135deg, rgba(239, 68, 68, 0.15) 0%, rgba(15, 23, 42, 0.95) 100%)';
+      nBanner.style.borderColor = 'rgba(239, 68, 68, 0.5)';
+      nIcon.className = 'fa-solid fa-circle-exclamation';
+      nIcon.style.color = '#f87171';
+      nTitle.innerText = 'Email Dispatch Notice';
+      nMsg.innerText = notif.message || 'Alert email could not be dispatched (verify Gmail SMTP settings in .env).';
+    }
+  }
+
+  function pollNotificationStatus(logId, alertType, recipient) {
+    if (activeNotifPollTimer) {
+      clearTimeout(activeNotifPollTimer);
+      activeNotifPollTimer = null;
+    }
+    let attempts = 0;
+    const maxAttempts = 24;
+
+    const checkStatus = async () => {
+      attempts += 1;
+      try {
+        const res = await fetch(`/api/notifications/${logId}`);
+        if (res.ok) {
+          const log = await res.json();
+          if (log.delivery_status === 'SENT') {
+            renderEmailBanner({
+              status: 'sent',
+              alert_type: log.alert_type || alertType,
+              recipient: log.recipient_email || recipient
+            });
+            return;
+          } else if (log.delivery_status === 'FAILED') {
+            renderEmailBanner({
+              status: 'failed',
+              alert_type: log.alert_type || alertType,
+              recipient: log.recipient_email || recipient,
+              message: `Alert email could not be sent: ${log.error_message || 'SMTP delivery failed.'}`
+            });
+            return;
+          }
+        }
+      } catch (e) {
+        // Ignore transient polling errors and retry within limit
+      }
+      if (attempts < maxAttempts) {
+        activeNotifPollTimer = setTimeout(checkStatus, 750);
+      } else {
+        renderEmailBanner({
+          status: 'failed',
+          alert_type: alertType,
+          recipient: recipient,
+          message: 'Email dispatch took longer than expected in background. Check SMTP settings or network connection.'
+        });
+      }
+    };
+
+    activeNotifPollTimer = setTimeout(checkStatus, 750);
   }
 </script>
 {% endblock %}
